@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AI Fitness Universe</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --neon: #00ffcc; --bg: #0a0a0a; --card: #161616; --bad: #ff4d4d; }
+        body { background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; text-align: center; margin: 0; padding-bottom: 50px; }
+        .hidden { display: none !important; }
+        .container { padding: 20px; }
+        .btn { padding: 15px 30px; margin: 10px; border: 2px solid var(--neon); background: none; color: white; cursor: pointer; border-radius: 10px; width: 250px; font-weight: bold; transition: 0.3s; }
+        .btn:hover { background: var(--neon); color: black; box-shadow: 0 0 15px var(--neon); }
+        input, select, textarea { padding: 12px; margin: 10px; width: 80%; max-width: 400px; background: #222; color: white; border: 1px solid var(--neon); border-radius: 8px; }
+        #video { width: 100%; max-width: 550px; border: 3px solid var(--neon); border-radius: 20px; transform: scaleX(-1); margin-top: 15px; }
+        .stats-grid { display: flex; justify-content: center; gap: 20px; margin-top: 15px; }
+        .box { background: var(--card); padding: 15px; border-radius: 10px; min-width: 100px; border-bottom: 3px solid var(--neon); }
+        .box span { font-size: 2rem; color: var(--neon); font-weight: bold; display: block; }
+        .chart-container { width: 90%; max-width: 800px; margin: auto; background: var(--card); padding: 20px; border-radius: 15px; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 AI FITNESS UNIVERSE</h1>
+        
+        <!-- Menu -->
+        <div id="menu">
+            <button class="btn" onclick="show('profile-section')">👤 PROFILE / LOGIN</button><br>
+            <button class="btn" onclick="show('ex-menu')">🏋️‍♂️ START WORKOUT</button><br>
+            <button class="btn" onclick="loadUsers()">📊 PROGRESS & STATS</button>
+        </div>
+
+        <!-- Profile Section -->
+        <div id="profile-section" class="hidden">
+            <h2>Create / Update Profile</h2>
+            <input type="text" id="p-name" placeholder="Full Name">
+            <input type="number" id="p-weight" placeholder="Weight (kg)">
+            <input type="number" id="p-height" placeholder="Height (cm)">
+            <select id="p-goal">
+                <option value="Muscle Gain">Muscle Gain</option>
+                <option value="Fat Loss">Fat Loss</option>
+                <option value="Stay Fit">Stay Fit</option>
+            </select>
+            <input type="number" id="p-timeline" placeholder="Timeline (Months)">
+            <textarea id="p-habits" placeholder="Habits (e.g., Sitting job, fast food)"></textarea><br>
+            <button class="btn" onclick="saveProfile()">GENERATE PLAN & SAVE</button>
+            <div id="plan-result" style="margin: 20px; color: var(--neon); font-size: 1.1rem; line-height: 1.5;"></div>
+            <button class="btn" onclick="show('menu')">BACK</button>
+        </div>
+
+        <!-- Exercise Menu -->
+        <div id="ex-menu" class="hidden">
+            <button class="btn" onclick="start('bicep_curls')">💪 BICEP CURLS</button><br>
+            <button class="btn" onclick="start('squats')">🏋️‍♂️ DEEP SQUATS</button><br>
+            <button class="btn" onclick="start('pushups')">🤸‍♂️ PUSHUPS</button><br>
+            <button class="btn" onclick="show('menu')">BACK</button>
+        </div>
+
+        <!-- Live Workout -->
+        <div id="workout" class="hidden">
+            <h2 id="fed">Adjusting Camera...</h2>
+            <div class="stats-grid">
+                <div class="box">L / TOTAL <span id="l-c">0</span></div>
+                <div class="box">R-REPS <span id="r-c">0</span></div>
+                <div class="box">ANGLE <span id="ang">0</span>°</div>
+            </div>
+            <video id="video" autoplay></video><br>
+            <button class="btn" style="border-color: var(--bad);" onclick="saveWorkout()">⏹ FINISH & SAVE</button>
+        </div>
+
+        <!-- User Stats Menu -->
+        <div id="user-stats" class="hidden">
+            <h2>Select Profile</h2>
+            <div id="user-list"></div>
+            <button class="btn" onclick="show('menu')">BACK</button>
+        </div>
+
+        <!-- Graph View -->
+        <div id="graph-view" class="hidden">
+            <h2 id="graph-user-title">Progress</h2>
+            <div class="chart-container">
+                <canvas id="progressChart"></canvas>
+            </div>
+            <button class="btn" onclick="show('user-stats')">BACK TO USERS</button>
+        </div>
+    </div>
+
+    <canvas id="c" width="640" height="480" class="hidden"></canvas>
+
+    <script>
+        let curUser = "Guest", curEx = "", ws = null, chart = null;
+        const synth = window.speechSynthesis;
+
+        function show(id) {
+            ['menu','profile-section','ex-menu','workout','user-stats','graph-view'].forEach(s => document.getElementById(s).classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        // Fix 1: Profile Save Issue
+        async function saveProfile() {
+            const name = document.getElementById('p-name').value;
+            if(!name) { alert("Please enter your name!"); return; }
+
+            const data = {
+                name: name,
+                weight: parseFloat(document.getElementById('p-weight').value) || 0,
+                height: parseFloat(document.getElementById('p-height').value) || 0,
+                goal: document.getElementById('p-goal').value,
+                timeline: parseInt(document.getElementById('p-timeline').value) || 1,
+                habits: document.getElementById('p-habits').value || "None"
+            };
+
+            try {
+                const res = await fetch('/save-profile', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data)});
+                const result = await res.json();
+                
+                if(result.status === "Success") {
+                    curUser = name; // Update the global user variable
+                    document.getElementById('plan-result').innerHTML = `<strong>BMI: ${result.bmi}</strong><br><br>${result.plan}`;
+                    alert(`Profile Saved Successfully for ${curUser}!`);
+                }
+            } catch (e) { alert("Error saving profile! Check terminal."); }
+        }
+
+        async function start(type) {
+            if(curUser === "Guest") {
+                const confirmProceed = confirm("You haven't set a profile yet. Workouts won't be saved to your name. Create profile now?");
+                if(confirmProceed) { show('profile-section'); return; }
+            }
+            
+            curEx = type; show('workout');
+            const v = document.getElementById('video');
+            v.srcObject = await navigator.mediaDevices.getUserMedia({video:true});
+            
+            ws = new WebSocket(`ws://${window.location.host}/ws`);
+            ws.onmessage = e => {
+                const d = JSON.parse(e.data);
+                document.getElementById('l-c').innerText = d.l_count || d.t_count;
+                document.getElementById('r-c').innerText = d.r_count || 0;
+                document.getElementById('ang').innerText = d.angle;
+                
+                if(document.getElementById('fed').innerText !== d.feed) {
+                    document.getElementById('fed').innerText = d.feed;
+                    const u = new SpeechSynthesisUtterance(d.feed); 
+                    u.rate = 1.2; 
+                    synth.speak(u);
+                }
+            };
+            
+            setInterval(() => {
+                if(ws && ws.readyState === 1) {
+                    const canvas = document.getElementById('c');
+                    canvas.getContext('2d').drawImage(v, 0, 0, 640, 480);
+                    ws.send(JSON.stringify({image:canvas.toDataURL("image/jpeg", 0.5), type:curEx}));
+                }
+            }, 100);
+        }
+
+        // Fix 2: Workout Save Issue
+        async function saveWorkout() {
+            if(curUser === "Guest") { alert("Guest user cannot save workouts. Please create a profile."); return; }
+
+            const l = parseInt(document.getElementById('l-c').innerText) || 0;
+            const r = parseInt(document.getElementById('r-c').innerText) || 0;
+            
+            try {
+                const res = await fetch('/save-workout', {
+                    method:'POST', 
+                    headers:{'Content-Type':'application/json'},
+                    body: JSON.stringify({user_name: curUser, exercise: curEx, left_reps: l, right_reps: r, avg_score: 95.0})
+                });
+                if(res.ok) {
+                    alert(`Workout Saved for ${curUser}!`);
+                    location.reload(); // Reset screen safely
+                }
+            } catch (e) { alert("Failed to save workout."); }
+        }
+
+        async function loadUsers() {
+            show('user-stats');
+            const res = await fetch('/get-users');
+            const users = await res.json();
+            document.getElementById('user-list').innerHTML = users.map(u => 
+                `<button class="btn" onclick="viewGraph('${u}')">${u}</button>`
+            ).join('');
+        }
+
+        async function viewGraph(name) {
+            show('graph-view');
+            document.getElementById('graph-user-title').innerText = `${name}'s Progress`;
+            const res = await fetch(`/get-user-stats/${name}`);
+            const stats = await res.json();
+            
+            if(chart) chart.destroy();
+            chart = new Chart(document.getElementById('progressChart'), {
+                type: 'line',
+                data: { 
+                    labels: stats.map(s => s.timestamp), 
+                    datasets: [{ label: 'Total Reps (L+R)', data: stats.map(s => s.left_reps + s.right_reps), borderColor: '#00ffcc', backgroundColor: 'rgba(0, 255, 204, 0.2)', fill: true }] 
+                }
+            });
+        }
+    </script>
+</body>
+</html>

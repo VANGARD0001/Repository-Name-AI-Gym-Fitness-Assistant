@@ -1,0 +1,1 @@
+AI Trainer (Pose), AI Dietician (Plans), AI Motivator (Audio), Data Manager (MongoDB).
